@@ -1,0 +1,9 @@
+dist/
+.vercel/
+__pycache__/
+.env*
+node_modules/
+*.sqlite*
+*.pem
+*.key
+supabase/.temp/

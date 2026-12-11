@@ -1,0 +1,109 @@
+import { groupBallots, handleVoting, normalizeEmail, votingReady } from './voting.js';
+import { supabaseStore } from './supabase.js';
+
+const wards = 'D1 D2 D3 E1 E2 E3 F1 F2 G1 G2'.split(' ');
+const parties = 'AAC ADC APC APM NRM NDC PDP SDP YP'.split(' ');
+const units = Array.from({ length: 36 }, (_, i) => String(i + 1).padStart(3, '0'));
+const headers = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'self'; base-uri 'none'; form-action 'self'",
+};
+const json = (body, status = 200) => Response.json(body, { headers, status });
+
+async function report(request, store) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin) {
+    return json({ error: 'Invalid request origin.' }, 403);
+  }
+  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+    return json({ error: 'Send an application/json request.' }, 415);
+  }
+  let data;
+  try {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '', byteLength = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      byteLength += value.length;
+      if (byteLength > 4096) {
+        await reader.cancel();
+        return json({ error: 'The report is too large.' }, 413);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    data = JSON.parse(text + decoder.decode());
+  } catch {
+    return json({ error: 'The report is invalid.' }, 400);
+  }
+  const { ward, unit, scores } = data ?? {};
+  if (!wards.includes(ward) || !units.includes(unit) || !Array.isArray(scores)
+      || scores.length !== parties.length
+      || scores.some(n => !Number.isInteger(n) || n < 0 || n > 999999999)) {
+    return json({ error: 'Select a valid ward and unit and enter nine whole scores from 0 to 999,999,999.' }, 400);
+  }
+
+  const saved = await store.saveReport({ ward, unit, scores });
+  if (!saved) return json({ error: 'A report already exists for this unit.' }, 409);
+  return json({ received: true }, 201);
+}
+
+export function createApplication(assets) {
+  return { fetch };
+
+  async function fetch(request, env, identity, clientIp) {
+    const { pathname, searchParams } = new URL(request.url);
+    const isOwner = identity?.role === 'owner';
+    try {
+      const votingOpen = votingReady(env);
+      const ballotMode = votingOpen || env.PUBLIC_BALLOT_MODE === 'true';
+      if (request.method === 'POST' && ['/api/vote/access', '/api/vote/cast'].includes(pathname)) {
+        return await handleVoting(request, env, { wards, units, parties, json, clientIp });
+      }
+      if (request.method === 'PUT' && pathname === '/api/submit') {
+        if (ballotMode) return json({ error: 'Use the individual voting form.' }, 403);
+        return await report(request, supabaseStore(env));
+      }
+      if (pathname === '/api/viewers') {
+        if (!isOwner) return json({ error: 'Owner access required.' }, 403);
+        const store = supabaseStore(env);
+        if (request.method === 'GET') return json({ viewers: await store.viewers() });
+        if (request.method !== 'DELETE') return json({ error: 'Method not allowed.' }, 405);
+        if (request.headers.get('Origin') !== new URL(request.url).origin) return json({ error: 'Invalid request origin.' }, 403);
+        if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+          return json({ error: 'Send an application/json request.' }, 415);
+        }
+        let input;
+        try { input = await request.json(); } catch { return json({ error: 'Invalid request.' }, 400); }
+        const address = normalizeEmail(input?.email);
+        if (!address) return json({ error: 'Enter a valid email address.' }, 400);
+        await store.setViewer(address, false);
+        return json({ viewers: await store.viewers() });
+      }
+      if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+      if (pathname === '/api/options') return json({ wards, units, parties, votingOpen });
+      if ((pathname === '/api/workbook' || pathname === '/results') && !identity) {
+        return json({ error: 'Open your private results link.' }, 401);
+      }
+      if (pathname === '/owner' && !isOwner) return json({ error: 'Owner access required.' }, 403);
+      const assetPath = pathname === '/' && ballotMode ? '/vote' : pathname;
+      const asset = Object.hasOwn(assets, assetPath) ? assets[assetPath] : null;
+      if (asset) return new Response(asset.body, { headers: { ...headers, 'Content-Type': asset.type } });
+      if (pathname === '/api/workbook') {
+        const ballots = searchParams.get('source') === 'ballots';
+        const store = supabaseStore(env);
+        const results = await (ballots ? store.ballotTotals() : store.latestReports());
+        const reports = ballots ? groupBallots(results, parties) : results;
+        return json({
+          wards, units, parties, canManageViewers: isOwner,
+          reports: reports.map(({ ward, unit, scores }) => ({ ward, unit, scores })),
+        });
+      }
+      return json({ error: 'Page not found.' }, 404);
+    } catch (error) {
+      console.error(error);
+      return json({ error: 'The results service is temporarily unavailable. Try again.' }, 503);
+    }
+  }
+}
