@@ -24,10 +24,6 @@
     <section class="card sheet-card" aria-labelledby="sheet-title">
       <div class="sheet-toolbar">
         <h2 id="sheet-title">Final Results</h2>
-        <label>Results<select id="results-source">
-          <option value="reports">Unit reports</option>
-          <option value="ballots">Individual ballots</option>
-        </select></label>
       </div>
       <div class="scroll sheet-scroll" tabindex="0" aria-label="Results worksheet">
         <table id="worksheet"><thead></thead><tbody></tbody></table>
@@ -35,16 +31,20 @@
       <nav class="sheet-tabs" id="sheet-tabs" aria-label="Worksheets"></nav>
     </section>
     <section id="viewer-access" class="card viewer-access" aria-labelledby="viewer-title" hidden>
-      <h2 id="viewer-title">Results viewers</h2>
-      <p class="muted">Add a viewer’s email address, then share the results link. They sign in with that address.</p>
+      <h2 id="viewer-title">Staff access</h2>
+      <p class="muted">Choose a role and share the private link with its recipient. Creating a new link replaces any earlier link for that email.</p>
       <form id="viewer-form">
-        <label>Viewer email<input id="viewer-email" type="email" autocomplete="off" required maxlength="254"></label>
-        <button type="submit" id="add-viewer">Add viewer</button>
+        <label>Email address<input id="viewer-email" type="email" autocomplete="off" required maxlength="254"></label>
+        <label>Role<select id="staff-role">
+          <option value="viewer">Results viewer</option>
+          <option value="counter">Vote counter</option>
+        </select></label>
+        <button type="submit" id="add-viewer">Create link</button>
       </form>
-      <button type="button" id="copy-results">Copy results link</button>
-      <label id="private-link-label" hidden>Private viewer link<input id="private-link" type="url" readonly></label>
+      <button type="button" id="copy-results">Copy link</button>
+      <label id="private-link-label" hidden>Private link<input id="private-link" type="url" readonly></label>
       <p id="viewer-status" role="status" aria-live="polite"></p>
-      <ul id="viewer-list" aria-label="People with viewer access"></ul>
+      <ul id="viewer-list" aria-label="Staff with access"></ul>
     </section>
   </main>
 </body>

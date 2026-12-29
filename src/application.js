@@ -1,4 +1,4 @@
-import { groupBallots, handleVoting, normalizeEmail, votingReady } from './voting.js';
+import { normalizeEmail } from './email.js';
 import { supabaseStore } from './supabase.js';
 
 const wards = 'D1 D2 D3 E1 E2 E3 F1 F2 G1 G2'.split(' ');
@@ -11,7 +11,7 @@ const headers = {
 };
 const json = (body, status = 200) => Response.json(body, { headers, status });
 
-async function report(request, store) {
+async function report(request, store, identity) {
   if (request.headers.get('Origin') !== new URL(request.url).origin) {
     return json({ error: 'Invalid request origin.' }, 403);
   }
@@ -44,7 +44,7 @@ async function report(request, store) {
     return json({ error: 'Select a valid ward and unit and enter nine whole scores from 0 to 999,999,999.' }, 400);
   }
 
-  const saved = await store.saveReport({ ward, unit, scores });
+  const saved = await store.saveReport(identity, { ward, unit, scores });
   if (!saved) return json({ error: 'A report already exists for this unit.' }, 409);
   return json({ received: true }, 201);
 }
@@ -52,18 +52,16 @@ async function report(request, store) {
 export function createApplication(assets) {
   return { fetch };
 
-  async function fetch(request, env, identity, clientIp) {
-    const { pathname, searchParams } = new URL(request.url);
+  async function fetch(request, env, identity) {
+    const { pathname } = new URL(request.url);
     const isOwner = identity?.role === 'owner';
     try {
-      const votingOpen = votingReady(env);
-      const ballotMode = votingOpen || env.PUBLIC_BALLOT_MODE === 'true';
       if (request.method === 'POST' && ['/api/vote/access', '/api/vote/cast'].includes(pathname)) {
         return await handleVoting(request, env, { wards, units, parties, json, clientIp });
       }
       if (request.method === 'PUT' && pathname === '/api/submit') {
-        if (ballotMode) return json({ error: 'Use the individual voting form.' }, 403);
-        return await report(request, supabaseStore(env));
+        if (identity?.role !== 'counter') return json({ error: 'Counter access required.' }, 403);
+        return await report(request, supabaseStore(env), identity);
       }
       if (pathname === '/api/viewers') {
         if (!isOwner) return json({ error: 'Owner access required.' }, 403);
@@ -82,19 +80,19 @@ export function createApplication(assets) {
         return json({ viewers: await store.viewers() });
       }
       if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
-      if (pathname === '/api/options') return json({ wards, units, parties, votingOpen });
-      if ((pathname === '/api/workbook' || pathname === '/results') && !identity) {
+      if (['/', '/api/options'].includes(pathname) && identity?.role !== 'counter') {
+        return json({ error: 'Counter access required.' }, 403);
+      }
+      if (pathname === '/api/options') return json({ wards, units, parties });
+      if ((pathname === '/api/workbook' || pathname === '/results') && !isOwner && identity?.role !== 'viewer') {
         return json({ error: 'Open your private results link.' }, 401);
       }
       if (pathname === '/owner' && !isOwner) return json({ error: 'Owner access required.' }, 403);
-      const assetPath = pathname === '/' && ballotMode ? '/vote' : pathname;
+      const assetPath = pathname;
       const asset = Object.hasOwn(assets, assetPath) ? assets[assetPath] : null;
       if (asset) return new Response(asset.body, { headers: { ...headers, 'Content-Type': asset.type } });
       if (pathname === '/api/workbook') {
-        const ballots = searchParams.get('source') === 'ballots';
-        const store = supabaseStore(env);
-        const results = await (ballots ? store.ballotTotals() : store.latestReports());
-        const reports = ballots ? groupBallots(results, parties) : results;
+        const reports = await supabaseStore(env).latestReports();
         return json({
           wards, units, parties, canManageViewers: isOwner,
           reports: reports.map(({ ward, unit, scores }) => ({ ward, unit, scores })),

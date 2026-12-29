@@ -8,17 +8,17 @@ const linkLabel = document.querySelector('#private-link-label');
 const copy = document.querySelector('#copy-results');
 copy.hidden = true;
 
-async function issueLink(address) {
+async function issueLink(address, role) {
   const response = await fetch('/api/viewer-links', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: address }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: address, role }),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Could not create the viewer link.');
+  if (!response.ok) throw new Error(data.error || 'Could not create the private link.');
   linkField.value = data.link;
   linkLabel.hidden = false;
   copy.hidden = false;
   render(data.viewers);
-  status.textContent = 'Private link ready. Copy it and send it to this viewer.';
+  status.textContent = 'Private link ready. Copy it and send it to this person.';
 }
 
 async function request(method = 'GET', address) {
@@ -26,19 +26,19 @@ async function request(method = 'GET', address) {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: address }),
   } : undefined);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Viewer access could not be updated.');
+  if (!response.ok) throw new Error(data.error || 'Staff access could not be updated.');
   return data.viewers;
 }
 
 function render(viewers) {
-  list.replaceChildren(...viewers.map(address => {
+  list.replaceChildren(...viewers.map(({ email: address, role }) => {
     const row = document.createElement('li');
     const label = document.createElement('span');
-    label.textContent = address;
+    label.textContent = address + (role === 'counter' ? ' · Vote counter' : ' · Results viewer');
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Remove';
-    remove.setAttribute('aria-label', 'Remove viewer ' + address);
+    remove.setAttribute('aria-label', 'Remove ' + address);
     remove.addEventListener('click', async () => {
       remove.disabled = true;
       try {
@@ -46,7 +46,7 @@ function render(viewers) {
         linkField.value = '';
         linkLabel.hidden = true;
         copy.hidden = true;
-        status.textContent = 'Viewer access removed.';
+        status.textContent = 'Staff access removed.';
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -59,9 +59,9 @@ function render(viewers) {
     replace.textContent = 'New link';
     replace.setAttribute('aria-label', 'Create a new link for ' + address);
     replace.addEventListener('click', async () => {
-      if (!window.confirm('Create a new link and invalidate the previous link for this viewer?')) return;
+      if (!window.confirm('Create a new link and invalidate the previous link for this person?')) return;
       replace.disabled = true;
-      try { await issueLink(address); } catch (error) { status.textContent = error.message; }
+      try { await issueLink(address, role); } catch (error) { status.textContent = error.message; }
       finally { replace.disabled = false; }
     });
     row.append(replace);
@@ -78,7 +78,7 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   add.disabled = true;
   try {
-    await issueLink(email.value);
+    await issueLink(email.value, document.querySelector('#staff-role').value);
     email.value = '';
   } catch (error) {
     status.textContent = error.message;
@@ -90,7 +90,7 @@ form.addEventListener('submit', async event => {
 copy.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(linkField.value);
-    status.textContent = 'Results link copied.';
+    status.textContent = 'Private link copied.';
   } catch {
     linkField.focus();
     linkField.select();

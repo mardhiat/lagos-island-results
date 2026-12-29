@@ -26,21 +26,13 @@ export function supabaseStore(env) {
   }
 
   return {
-    saveReport: ({ ward, unit, scores }) => rpc('save_unit_report', {
-      p_ward: ward, p_unit: unit, p_scores: scores, p_revision: 0, p_owner: null,
+    saveReport: (identity, { ward, unit, scores }) => rpc('submit_counted_report', {
+      p_email: identity.email, p_link_hash: identity.linkHash, p_ward: ward, p_unit: unit, p_scores: scores,
     }),
-    viewers: () => rpc('results_viewers'),
-    canUseViewerLink: (email, digest) => rpc('can_use_results_link', { p_email: email, p_link_hash: digest }),
-    issueViewerLink: (email, digest) => rpc('issue_results_link', { p_email: email, p_link_hash: digest }),
+    viewers: () => rpc('results_staff'),
+    staffAccess: (email, digest) => rpc('staff_access', { p_email: email, p_link_hash: digest }),
+    issueLink: (email, digest, role) => rpc('issue_staff_link', { p_email: email, p_link_hash: digest, p_role: role }),
     setViewer: (email, allow) => rpc('set_results_viewer', { p_email: email, p_allow: allow }),
     latestReports: () => rpc('latest_unit_reports'),
-    ballotTotals: () => rpc('ballot_totals'),
-    hasVoterClaim: key => rpc('voter_email_used', { p_voter_key: key }),
-    allowAttempt: (key, minutes, maximum) => rpc('allow_voting_attempt', {
-      p_key: key, p_window: Math.floor(Date.now() / (minutes * 60000)), p_maximum: maximum,
-    }),
-    cast: (key, ward, unit, party) => rpc('cast_verified_ballot', {
-      p_phone_key: key, p_ward: ward, p_unit: unit, p_party: party,
-    }),
   };
 }

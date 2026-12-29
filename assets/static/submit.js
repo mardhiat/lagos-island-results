@@ -5,6 +5,13 @@ const fields = get('scores');
 const grid = get('score-grid');
 const save = get('save');
 const status = get('status');
+get('close-access').addEventListener('click', async () => {
+  const response = await fetch('/api/results-sign-out', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  if (response.ok) location.replace('/');
+});
+
 const inputs = [];
 let busy = false;
 
@@ -40,6 +47,9 @@ get('score-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy) return;
   const payload = { ward: ward.value, unit: unit.value, scores: inputs.map(input => input.valueAsNumber) };
+  const total = payload.scores.reduce((sum, score) => sum + score, 0);
+  if (!window.confirm('Submit ' + total + ' votes for ward ' + payload.ward + ', unit ' + payload.unit +
+      '? You can only submit this unit once.')) return;
   busy = true;
   controls();
   message('Submitting scores…');

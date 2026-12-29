@@ -5,6 +5,7 @@ const input = document.querySelector('#access-value');
 const submit = document.querySelector('#access-submit');
 const status = document.querySelector('#status');
 
+form.hidden = !owner && !token;
 if (owner) {
   document.querySelector('#access-title').textContent = 'Owner dashboard';
   document.querySelector('#access-description').textContent = 'Enter your private owner access key.';
@@ -12,9 +13,8 @@ if (owner) {
   input.type = 'password';
   input.autocomplete = 'current-password';
   submit.textContent = 'Open dashboard';
-} else if (!token) {
-  form.hidden = true;
-  status.textContent = 'Open the private results link the owner shared with you.';
+} else if (token) {
+  document.querySelector('#access-description').textContent = 'Enter the email address assigned to this link.';
 }
 
 form.addEventListener('submit', async event => {

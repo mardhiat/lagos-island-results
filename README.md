@@ -1,20 +1,18 @@
 # Lagos Island Constituency 2 results
 
-A voting and results site for the SATTA House of Assembly election. The ballot covers 10 wards, up to 36 units per ward, and nine parties.
+[Lagos Island results](https://lagos-island-results.vercel.app/) collects polling unit counts for the SATTA House of Assembly election. Authorized counters select one of 10 wards, choose a unit from 001 to 036, and enter scores for all nine parties. The database accepts one report per ward and unit.
 
-- [Public ballot](https://lagos-island-results.vercel.app/)
+The owner uses a private key to issue or revoke links for counters and read-only viewers. Each link requires its assigned email address. Share links privately because the app does not verify inbox ownership. Issuing a new link replaces the previous one for that address.
 
-Voters enter a Nigerian mobile number and select one party. The number is normalized and checked against prior submissions. It is stored as a keyed hash in a separate table from the ballot. A database transaction records the ballot and claims the number together. There are no SMS messages, and the app does not verify number ownership.
-
-Results are read-only and refresh every five seconds. The workbook view follows the original 11-sheet template. The owner uses a private access key and can issue or revoke individual viewer links. A viewer needs their private link and the email assigned to it. The site does not send an invitation email or verify the inbox.
+The read-only workbook combines unit reports into ten ward sheets and a final summary. It refreshes every five seconds.
 
 ## Stack
 
-The front end uses HTML, CSS, and JavaScript. A Vercel Node.js function serves the forms and results API. Supabase Postgres stores reports, ballots, and viewer permissions. Database operations run through server-only functions.
+The front end uses HTML, CSS, and JavaScript. A Vercel Node.js function serves the forms and results API. Supabase Postgres stores reports and staff permissions. Database operations run through server-only functions.
 
 - `api/site.js` is the deployment entry point.
-- `src/` contains voting, result queries, and private-link handling.
-- `assets/` contains the public forms, workbook view, and original Excel template.
+- `src/` contains score entry, result queries, and private-link handling.
+- `assets/` contains the staff forms, workbook view, and original Excel template.
 - `supabase/migrations/` contains the database changes. The linked Supabase project applies migrations from `main`.
 
 ## Local development
@@ -25,10 +23,5 @@ Apply the migrations to a development Supabase project and set these environment
 |---|---|
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_BACKEND_KEY` | Server-only Supabase credential |
-| `VOTER_HMAC_SECRET` | Stable secret used for phone-number deduplication and rate limits |
-| `VOTING_OPEN` | Set `true` to accept ballots |
-| `PUBLIC_BALLOT_MODE` | Set `true` to show the ballot at the homepage even when voting is closed |
 | `OWNER_KEY_HASH` | SHA-256 hex digest of the private owner key |
 | `RESULTS_SESSION_SECRET` | Independent secret used to sign results sessions |
-
-Keep `VOTER_HMAC_SECRET` stable while voting is open. Rotating it would change the deduplication hashes. Keep viewer links private. Anyone who has a link and its assigned email can use it before it is revoked.

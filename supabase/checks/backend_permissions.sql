@@ -9,7 +9,10 @@ begin
     raise exception 'The election backend exposes privileged operations';
   end if;
   if not has_function_privilege('service_role', 'public.latest_unit_reports()', 'execute')
-      or not has_function_privilege('service_role', 'public.cast_verified_ballot(text,text,text,text)', 'execute') then
+      or has_function_privilege('service_role', 'public.cast_verified_ballot(text,text,text,text)', 'execute')
+      or has_function_privilege('service_role', 'public.save_unit_report(text,text,integer[],integer,text)', 'execute')
+      or has_function_privilege('anon', 'public.submit_counted_report(text,text,text,text,integer[])', 'execute')
+      or not has_function_privilege('service_role', 'public.submit_counted_report(text,text,text,text,integer[])', 'execute') then
     raise exception 'The site backend lacks required access';
   end if;
 end;

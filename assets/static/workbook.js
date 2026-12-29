@@ -1,4 +1,3 @@
-const source = document.querySelector('#results-source');
 const tabs = document.querySelector('#sheet-tabs');
 const table = document.querySelector('#worksheet');
 const title = document.querySelector('#sheet-title');
@@ -9,7 +8,6 @@ let sheet = finalSheet;
 let workbook;
 let lastSnapshot = '';
 let requestVersion = 0;
-source.value = new URL(location.href).searchParams.get('source') === 'ballots' ? 'ballots' : 'reports';
 
 function makeRow(values, heading = false) {
   const tr = document.createElement('tr');
@@ -58,7 +56,7 @@ function render() {
 async function refresh() {
   const version = ++requestVersion;
   try {
-    const response = await fetch('/api/workbook?source=' + source.value, { cache: 'no-store' });
+    const response = await fetch('/api/workbook', { cache: 'no-store' });
     if (version !== requestVersion) return;
     if (response.status === 401 || response.status === 403) {
       workbook = undefined;
@@ -96,16 +94,6 @@ async function refresh() {
   }
 }
 
-source.addEventListener('change', () => {
-  const url = new URL(location.href);
-  if (source.value === 'ballots') url.searchParams.set('source', 'ballots');
-  else url.searchParams.delete('source');
-  history.replaceState(null, '', url);
-  lastSnapshot = '';
-  table.tBodies[0].replaceChildren();
-  status.textContent = 'Loading results…';
-  void refresh();
-});
 void refresh();
 setInterval(() => { if (!document.hidden) void refresh(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });

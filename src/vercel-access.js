@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { supabaseStore } from './supabase.js';
-import { normalizeEmail } from './voting.js';
+import { normalizeEmail } from './email.js';
 
 const cookieName = '__Host-results_access';
 const lifetime = 8 * 60 * 60;
@@ -55,8 +55,8 @@ function getClaim(request, secret) {
 export async function getIdentity(request, env) {
   const claim = getClaim(request, env.RESULTS_SESSION_SECRET);
   if (claim?.role === 'owner') return { role: 'owner' };
-  if (claim?.role === 'viewer' && await supabaseStore(env).canUseViewerLink(claim.email, claim.linkHash)) {
-    return { role: 'viewer' };
+  if (['viewer', 'counter'].includes(claim?.role) && claim.role === await supabaseStore(env).staffAccess(claim.email, claim.linkHash)) {
+    return claim;
   }
   return null;
 }
@@ -92,12 +92,14 @@ export async function handleAccess(url, request, env, identity) {
   }
 
   const email = normalizeEmail(input?.email);
-  if (!email) return json({ error: 'Enter a valid viewer email address.' }, 400);
+  if (!email) return json({ error: 'Enter a valid email address.' }, 400);
   if (url.pathname === '/api/viewer-links') {
     if (identity?.role !== 'owner') return json({ error: 'Owner access required.' }, 403);
+    const role = input.role ?? 'viewer';
+    if (!['viewer', 'counter'].includes(role)) return json({ error: 'Select an access role.' }, 400);
     const token = randomBytes(32).toString('base64url');
-    await store.issueViewerLink(email, hash(token));
-    const link = new URL('/results', url.origin);
+    await store.issueLink(email, hash(token), role);
+    const link = new URL(role === 'counter' ? '/' : '/results', url.origin);
     link.hash = 'access=' + token;
     return json({ link: link.href, viewers: await store.viewers() }, 201);
   }
@@ -105,10 +107,11 @@ export async function handleAccess(url, request, env, identity) {
   const token = typeof input?.token === 'string' ? input.token : '';
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return json({ error: 'Open the private link the owner sent you.' }, 403);
   const linkHash = hash(token);
-  if (!await store.canUseViewerLink(email, linkHash)) {
+  const role = await store.staffAccess(email, linkHash);
+  if (!['viewer', 'counter'].includes(role)) {
     return json({ error: 'That email doesn’t match this link, or the link is no longer active.' }, 403);
   }
-  return json({ destination: '/results' }, 200, {
-    'Set-Cookie': sessionCookie({ role: 'viewer', email, linkHash }, env),
+  return json({ destination: role === 'counter' ? '/' : '/results' }, 200, {
+    'Set-Cookie': sessionCookie({ role, email, linkHash }, env),
   });
 }
