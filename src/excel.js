@@ -44,3 +44,27 @@ export function makeExcel(wards, reports) {
   files[final] = fill(files[final], summary);
   return zipSync(files, { level: 6 });
 }
+
+// Read the cached values from the fixed template, including Excel's formula totals.
+export function readSheets(bytes, wards) {
+  const files = unzipSync(new Uint8Array(bytes));
+  return [...wards, 'Final Results'].map((name, index) => {
+    const xml = strFromU8(files['xl/worksheets/sheet' + (index + 1) + '.xml']);
+    const rows = [];
+    for (const [, row, content] of xml.matchAll(/<x:row r="(\d+)"[^>]*>(.*?)<\/x:row>/g)) {
+      const cells = Array(11).fill('');
+      for (const [, column, cell] of content.matchAll(/<x:c r="([A-K])\d+"[^>]*?(?:\/>|>(.*?)<\/x:c>)/g)) {
+        const value = cell?.match(/<x:v>(.*?)<\/x:v>/)?.[1];
+        if (value === undefined) continue;
+        const position = column.charCodeAt(0) - 65;
+        cells[position] = row === '1' || column === 'A' ? value : Number(value);
+      }
+      if (index < wards.length && row !== '1' && row !== '38') {
+        cells[0] = String(cells[0]).padStart(3, '0');
+      }
+      rows.push(cells);
+    }
+    if (rows.length !== (index < wards.length ? 38 : 12)) throw new Error('Incomplete worksheet.');
+    return { name, rows };
+  });
+}

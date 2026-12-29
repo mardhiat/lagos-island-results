@@ -6,7 +6,7 @@ const number = new Intl.NumberFormat('en-NG');
 const finalSheet = 'Final Results';
 let sheet = finalSheet;
 let workbook;
-let lastSnapshot = '';
+let fileVersion;
 let requestVersion = 0;
 
 function makeRow(values, heading = false) {
@@ -22,31 +22,11 @@ function makeRow(values, heading = false) {
 
 function render() {
   if (!workbook) return;
-  const { wards, units, parties, reports } = workbook;
-  const zeros = () => parties.map(() => 0);
-  const sum = scores => scores.reduce((total, value) => total + value, 0);
-  let rows;
-  if (sheet === finalSheet) {
-    const totals = new Map(wards.map(ward => [ward, zeros()]));
-    for (const { ward, scores } of reports) {
-      scores.forEach((score, index) => { totals.get(ward)[index] += score; });
-    }
-    rows = wards.map(ward => [ward, ...totals.get(ward), sum(totals.get(ward))]);
-  } else {
-    const byUnit = new Map(reports.filter(report => report.ward === sheet).map(report => [report.unit, report.scores]));
-    rows = units.map(unit => {
-      const scores = byUnit.get(unit);
-      return scores ? [unit, ...scores, sum(scores)] : [unit, ...parties.map(() => ''), ''];
-    });
-  }
-  const grand = zeros();
-  for (const row of rows) {
-    parties.forEach((_, index) => { grand[index] += row[index + 1] || 0; });
-  }
-  const total = makeRow([sheet === finalSheet ? 'Constituency total' : 'Ward total', ...grand, sum(grand)]);
+  const { rows } = workbook.find(item => item.name === sheet);
+  const total = makeRow(rows.at(-1));
   total.className = 'total-row';
-  table.tHead.replaceChildren(makeRow([sheet === finalSheet ? 'Ward' : 'Polling unit', ...parties, 'Total votes'], true));
-  table.tBodies[0].replaceChildren(...rows.map(row => makeRow(row)), total);
+  table.tHead.replaceChildren(makeRow(rows[0], true));
+  table.tBodies[0].replaceChildren(...rows.slice(1, -1).map(row => makeRow(row)), total);
   title.textContent = sheet;
   for (const button of tabs.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.textContent === sheet));
@@ -56,12 +36,13 @@ function render() {
 async function refresh() {
   const version = ++requestVersion;
   try {
-    const response = await fetch('/api/workbook', { cache: 'no-store' });
+    const url = new URL('/api/workbook', location.origin);
+    if (fileVersion !== undefined) url.searchParams.set('version', fileVersion);
+    const response = await fetch(url, { cache: 'no-store' });
     if (version !== requestVersion) return;
     if (response.status === 401 || response.status === 403) {
-      document.querySelector('#excel-file').hidden = true;
       workbook = undefined;
-      lastSnapshot = '';
+      fileVersion = undefined;
       tabs.replaceChildren();
       table.tHead.replaceChildren();
       table.tBodies[0].replaceChildren();
@@ -72,11 +53,9 @@ async function refresh() {
     if (!response.ok) throw new Error('Results unavailable');
     const data = await response.json();
     if (version !== requestVersion) return;
-    const snapshot = JSON.stringify(data);
-    if (snapshot !== lastSnapshot) {
-      lastSnapshot = snapshot;
+    if (data.sheets) {
       if (!workbook) {
-        tabs.replaceChildren(...[...data.wards, finalSheet].map(name => {
+        tabs.replaceChildren(...data.sheets.map(({ name }) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.textContent = name;
@@ -84,13 +63,13 @@ async function refresh() {
           return button;
         }));
       }
-      workbook = data;
+      workbook = data.sheets;
       render();
+      fileVersion = data.version;
     }
     document.querySelector('#viewer-access').hidden = !data.canManageViewers;
-    document.querySelector('#excel-file').hidden = !data.canManageViewers;
     if (data.canManageViewers) document.dispatchEvent(new Event('owner-results-ready'));
-    status.textContent = 'Live results refresh every 5 seconds.';
+    status.textContent = 'Read-only Excel workbook · Refreshes every 5 seconds.';
   } catch {
     if (version === requestVersion) status.textContent = 'Could not refresh results. Retryingâ€¦';
   }

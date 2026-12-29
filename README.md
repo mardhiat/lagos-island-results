@@ -6,7 +6,7 @@ The owner uses a private key to issue or revoke links for counters and read-only
 
 The read-only workbook combines unit reports into ten ward sheets and a final summary. It refreshes every five seconds.
 
-The server saves a private Excel workbook after each accepted report. The owner can open the current file from the dashboard. Viewers use the live browser view. Configure a private Supabase Storage bucket named `private-polling-workbook` with no public access policies. The report count identifies each immutable version because reports are insert-only.
+The server saves a private Excel workbook after each accepted report. Owners and invited viewers see the saved Excel worksheets in a read-only browser view. The server sends only the displayed cells. Configure a private Supabase Storage bucket named `private-polling-workbook` with no public access policies. The report count identifies each immutable version because reports are insert-only.
 
 ## Stack
 
