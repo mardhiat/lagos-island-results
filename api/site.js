@@ -23,7 +23,7 @@ const assets = Object.fromEntries(Object.entries(routes).map(([route, [file, typ
 const app = createApplication(assets);
 const accessPage = readFileSync(new URL('access.html', source), 'utf8');
 const publicApi = new Set(['/api/options', '/api/submit']);
-const privatePaths = new Set(['/', ...publicApi, '/owner', '/results', '/api/workbook', '/api/viewers', '/api/viewer-links']);
+const privatePaths = new Set(['/', ...publicApi, '/owner', '/results', '/api/workbook', '/api/workbook.xlsx', '/api/viewers', '/api/viewer-links']);
 const accessPaths = new Set(['/api/owner-access', '/api/viewer-access', '/api/viewer-links', '/api/results-sign-out']);
 const configKeys = ['SUPABASE_URL', 'SUPABASE_BACKEND_KEY', 'OWNER_KEY_HASH',
   'RESULTS_SESSION_SECRET'];

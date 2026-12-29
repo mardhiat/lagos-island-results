@@ -1,3 +1,4 @@
+import { makeExcel, excelType } from './excel.js';
 import { normalizeEmail } from './email.js';
 import { supabaseStore } from './supabase.js';
 
@@ -10,6 +11,12 @@ const headers = {
   'Content-Security-Policy': "default-src 'self'; base-uri 'none'; form-action 'self'",
 };
 const json = (body, status = 200) => Response.json(body, { headers, status });
+
+async function currentExcel(store) {
+  const reports = await store.latestReports();
+  // Reports are insert-only. A late upload can never replace a newer workbook.
+  return store.workbookFile(reports.length, () => makeExcel(wards, reports));
+}
 
 async function report(request, store, identity) {
   if (request.headers.get('Origin') !== new URL(request.url).origin) {
@@ -46,6 +53,12 @@ async function report(request, store, identity) {
 
   const saved = await store.saveReport(identity, { ward, unit, scores });
   if (!saved) return json({ error: 'A report already exists for this unit.' }, 409);
+  try {
+    await currentExcel(store);
+  } catch {
+    // The report is already committed. The next workbook request retries the export.
+    return json({ received: true, excelPending: true }, 201);
+  }
   return json({ received: true }, 201);
 }
 
@@ -91,6 +104,13 @@ export function createApplication(assets) {
       const assetPath = pathname;
       const asset = Object.hasOwn(assets, assetPath) ? assets[assetPath] : null;
       if (asset) return new Response(asset.body, { headers: { ...headers, 'Content-Type': asset.type } });
+      if (pathname === '/api/workbook.xlsx') {
+        if (!isOwner) return json({ error: 'Owner access required.' }, 403);
+        const bytes = await currentExcel(supabaseStore(env));
+        return new Response(bytes, { headers: {
+          ...headers, 'Content-Type': excelType, 'Content-Disposition': 'inline; filename="Polling_Results.xlsx"',
+        } });
+      }
       if (pathname === '/api/workbook') {
         const reports = await supabaseStore(env).latestReports();
         return json({

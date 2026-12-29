@@ -1,3 +1,5 @@
+import { excelType } from './excel.js';
+
 export function supabaseStore(env) {
   const secret = env.SUPABASE_BACKEND_KEY;
   if (!secret) return null;
@@ -25,7 +27,25 @@ export function supabaseStore(env) {
     return response.json();
   }
 
+  async function workbookFile(version, build) {
+    const path = 'private-polling-workbook/' + version + '/Polling_Results.xlsx';
+    const url = env.SUPABASE_URL + '/storage/v1/object/';
+    const headers = { apikey: secret, 'User-Agent': 'LagosIslandResultsBackend/1.0' };
+    if (!secret.startsWith('sb_secret_')) headers.Authorization = 'Bearer ' + secret;
+    const existing = await fetch(url + 'authenticated/' + path, { headers, redirect: 'error' });
+    if (existing.ok) return existing.arrayBuffer();
+    if (![400, 404].includes(existing.status)) throw new Error('Workbook storage unavailable.');
+    const bytes = build();
+    const saved = await fetch(url + path, {
+      method: 'POST', redirect: 'error', body: bytes,
+      headers: { ...headers, 'Content-Type': excelType },
+    });
+    if (!saved.ok && saved.status !== 409) throw new Error('Workbook storage failed.');
+    return bytes;
+  }
+
   return {
+    workbookFile,
     saveReport: (identity, { ward, unit, scores }) => rpc('submit_counted_report', {
       p_email: identity.email, p_link_hash: identity.linkHash, p_ward: ward, p_unit: unit, p_scores: scores,
     }),

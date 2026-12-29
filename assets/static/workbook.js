@@ -59,6 +59,7 @@ async function refresh() {
     const response = await fetch('/api/workbook', { cache: 'no-store' });
     if (version !== requestVersion) return;
     if (response.status === 401 || response.status === 403) {
+      document.querySelector('#excel-file').hidden = true;
       workbook = undefined;
       lastSnapshot = '';
       tabs.replaceChildren();
@@ -87,6 +88,7 @@ async function refresh() {
       render();
     }
     document.querySelector('#viewer-access').hidden = !data.canManageViewers;
+    document.querySelector('#excel-file').hidden = !data.canManageViewers;
     if (data.canManageViewers) document.dispatchEvent(new Event('owner-results-ready'));
     status.textContent = 'Live results refresh every 5 seconds.';
   } catch {

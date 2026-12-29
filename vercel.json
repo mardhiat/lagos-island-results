@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/site.js": { "includeFiles": "assets/static/**" }
+    "api/site.js": { "includeFiles": "assets/**" }
   },
   "rewrites": [
     { "source": "/", "destination": "/api/site?__path=/" },
