@@ -12,6 +12,7 @@ const routes = {
   '/results': ['workbook.html', 'text/html'],
   '/workbook.js': ['workbook.js', 'text/javascript'],
   '/viewers.js': ['viewers.js', 'text/javascript'],
+  '/counter.js': ['counter.js', 'text/javascript'],
   '/access.js': ['access.js', 'text/javascript'],
 };
 const assets = Object.fromEntries(Object.entries(routes).map(([route, [file, type]]) => [
@@ -21,10 +22,11 @@ const assets = Object.fromEntries(Object.entries(routes).map(([route, [file, typ
   },
 ]));
 const app = createApplication(assets);
+const counterPage = readFileSync(new URL('counter.html', source), 'utf8');
 const accessPage = readFileSync(new URL('access.html', source), 'utf8');
 const publicApi = new Set(['/api/options', '/api/submit']);
-const privatePaths = new Set(['/', ...publicApi, '/owner', '/results', '/api/workbook', '/api/viewers', '/api/viewer-links']);
-const accessPaths = new Set(['/api/owner-access', '/api/viewer-access', '/api/viewer-links', '/api/results-sign-out']);
+const privatePaths = new Set(['/', ...publicApi, '/owner', '/results', '/api/workbook', '/api/submissions', '/api/viewers', '/api/viewer-links']);
+const accessPaths = new Set(['/api/counter-access', '/api/owner-access', '/api/viewer-access', '/api/viewer-links', '/api/results-sign-out']);
 const configKeys = ['SUPABASE_URL', 'SUPABASE_BACKEND_KEY', 'OWNER_KEY_HASH',
   'RESULTS_SESSION_SECRET'];
 
@@ -48,7 +50,7 @@ export default {
       if (accessPaths.has(url.pathname)) return await handleAccess(url, request, env, identity);
       if (request.method === 'GET' && ['/', '/owner', '/results'].includes(url.pathname) &&
           (!identity || (url.pathname === '/' && identity.role !== 'counter') || (url.pathname === '/results' && identity.role === 'counter') || (url.pathname === '/owner' && identity.role !== 'owner'))) {
-        return html(accessPage);
+        return html(url.pathname === '/' ? counterPage : accessPage);
       }
       const body = ['GET', 'HEAD'].includes(request.method) ? null : request.body;
       const upstream = new Request(url, { method: request.method, headers: request.headers, body, duplex: 'half' });

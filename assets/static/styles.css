@@ -74,3 +74,7 @@ th:first-child { text-align: left; }
 thead { background: #eaf0f6; }
 @media (max-width: 760px) { .workspace { grid-template-columns: 1fr; } }
 @media (max-width: 440px) { .shell { width: calc(100% - 24px); } .card { padding: 15px; } .mark { display: none; } .masthead { gap: 8px; } .download { padding: 7px; } .score-grid { gap: 6px; } .score-grid label { padding: 5px; } }
+
+#counter-form { display: grid; gap: 1rem; }
+#entries article { border-top: 1px solid #d8e1e4; padding: 1rem 0; overflow-wrap: anywhere; }
+#entries h3 { margin: 0; }

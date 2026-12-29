@@ -78,7 +78,7 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   add.disabled = true;
   try {
-    await issueLink(email.value, document.querySelector('#staff-role').value);
+    await issueLink(email.value, 'viewer');
     email.value = '';
   } catch (error) {
     status.textContent = error.message;

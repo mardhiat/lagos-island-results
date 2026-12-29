@@ -46,13 +46,15 @@ export function supabaseStore(env) {
 
   return {
     workbookFile,
-    saveReport: (identity, { ward, unit, scores }) => rpc('submit_counted_report', {
-      p_email: identity.email, p_link_hash: identity.linkHash, p_ward: ward, p_unit: unit, p_scores: scores,
+    saveReport: (identity, { ward, unit, scores }) => rpc('record_submission', {
+      p_first: identity.first, p_surname: identity.surname, p_phone: identity.phone,
+      p_ward: ward, p_unit: unit, p_scores: scores,
     }),
+    history: () => rpc('submission_history'),
+    remove: (id, actor) => rpc('remove_submission', { p_id: id, p_actor: actor }),
     viewers: () => rpc('results_staff'),
     staffAccess: (email, digest) => rpc('staff_access', { p_email: email, p_link_hash: digest }),
     issueLink: (email, digest, role) => rpc('issue_staff_link', { p_email: email, p_link_hash: digest, p_role: role }),
     setViewer: (email, allow) => rpc('set_results_viewer', { p_email: email, p_allow: allow }),
-    latestReports: () => rpc('latest_unit_reports'),
   };
 }

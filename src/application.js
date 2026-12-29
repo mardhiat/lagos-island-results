@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { makeExcel, readSheets } from './excel.js';
 import { normalizeEmail } from './email.js';
 import { supabaseStore } from './supabase.js';
@@ -12,9 +13,23 @@ const headers = {
 };
 const json = (body, status = 200) => Response.json(body, { headers, status });
 
-async function currentExcel(store, reports) {
-  // Reports are insert-only. A late upload can never replace a newer workbook.
-  return store.workbookFile(reports.length, () => makeExcel(wards, reports));
+function workbookVersion(history) {
+  return createHash('sha256').update(JSON.stringify(history.map(entry => [entry.id, entry.removed_at]))).digest('hex');
+}
+
+async function currentExcel(store, history) {
+  const reports = history.filter(entry => !entry.removed_at);
+  return store.workbookFile(workbookVersion(history), () => makeExcel(wards, reports));
+}
+
+async function savedResponse(store, status) {
+  try {
+    await currentExcel(store, await store.history());
+  } catch {
+    // The report is already committed. The next workbook request retries the export.
+    return json({ received: true, excelPending: true }, status);
+  }
+  return json({ received: true }, status);
 }
 
 async function report(request, store, identity) {
@@ -52,13 +67,7 @@ async function report(request, store, identity) {
 
   const saved = await store.saveReport(identity, { ward, unit, scores });
   if (!saved) return json({ error: 'A report already exists for this unit.' }, 409);
-  try {
-    await currentExcel(store, await store.latestReports());
-  } catch {
-    // The report is already committed. The next workbook request retries the export.
-    return json({ received: true, excelPending: true }, 201);
-  }
-  return json({ received: true }, 201);
+  return savedResponse(store, 201);
 }
 
 export function createApplication(assets) {
@@ -68,12 +77,26 @@ export function createApplication(assets) {
     const { pathname } = new URL(request.url);
     const isOwner = identity?.role === 'owner';
     try {
-      if (request.method === 'POST' && ['/api/vote/access', '/api/vote/cast'].includes(pathname)) {
-        return await handleVoting(request, env, { wards, units, parties, json, clientIp });
-      }
       if (request.method === 'PUT' && pathname === '/api/submit') {
         if (identity?.role !== 'counter') return json({ error: 'Counter access required.' }, 403);
         return await report(request, supabaseStore(env), identity);
+      }
+      if (pathname === '/api/submissions') {
+        if (!isOwner && identity?.role !== 'viewer') return json({ error: 'Results access required.' }, 403);
+        if (request.method !== 'DELETE') return json({ error: 'Method not allowed.' }, 405);
+        if (request.headers.get('Origin') !== new URL(request.url).origin ||
+            request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+          return json({ error: 'Invalid request.' }, 403);
+        }
+        const input = await request.json().catch(() => null);
+        if (typeof input?.id !== 'string' || !/^[a-f0-9-]{36}$/.test(input.id)) {
+          return json({ error: 'Invalid submission.' }, 400);
+        }
+        const store = supabaseStore(env);
+        if (!await store.remove(input.id, isOwner ? 'Owner' : identity.email)) {
+          return json({ error: 'This entry is no longer active.' }, 409);
+        }
+        return savedResponse(store, 200);
       }
       if (pathname === '/api/viewers') {
         if (!isOwner) return json({ error: 'Owner access required.' }, 403);
@@ -105,14 +128,14 @@ export function createApplication(assets) {
       if (asset) return new Response(asset.body, { headers: { ...headers, 'Content-Type': asset.type } });
       if (pathname === '/api/workbook') {
         const store = supabaseStore(env);
-        const reports = await store.latestReports();
-        const version = String(reports.length);
+        const history = await store.history();
+        const version = workbookVersion(history);
         const canManageViewers = isOwner;
         if (new URL(request.url).searchParams.get('version') === version) {
           return json({ version, canManageViewers });
         }
-        const bytes = await currentExcel(store, reports);
-        return json({ version, canManageViewers, sheets: readSheets(bytes, wards) });
+        const bytes = await currentExcel(store, history);
+        return json({ version, canManageViewers, history, parties, sheets: readSheets(bytes, wards) });
       }
       return json({ error: 'Page not found.' }, 404);
     } catch (error) {

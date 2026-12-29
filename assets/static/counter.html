@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Lagos Island | Counter access</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/counter.js"></script>
+</head>
+<body>
+  <header class="banner"><div class="shell masthead"><div class="identity">Lagos Island Constituency 2</div></div></header>
+  <main class="shell">
+    <div class="intro"><h1>Enter polling unit scores</h1></div>
+    <section class="card public-entry">
+      <p class="muted">Your name and phone number will be recorded with each submission and visible to the owner and results viewers.</p>
+      <form id="counter-form">
+        <label>First name<input name="first" autocomplete="given-name" required maxlength="70"></label>
+        <label>Surname<input name="surname" autocomplete="family-name" required maxlength="70"></label>
+        <label>Phone number<input name="phone" type="tel" autocomplete="tel" placeholder="0800 000 0000" required maxlength="24"></label>
+        <div class="entry-footer"><button>Continue</button></div>
+      </form>
+      <p id="status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

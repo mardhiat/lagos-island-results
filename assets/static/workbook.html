@@ -30,15 +30,17 @@
       </div>
       <nav class="sheet-tabs" id="sheet-tabs" aria-label="Worksheets"></nav>
     </section>
+    <section id="history" class="card viewer-access" hidden>
+      <h2>Submission history</h2>
+      <p class="muted">Names and phone numbers are self-reported. Removing an entry reopens its unit and excludes its scores from the workbook.</p>
+      <p id="history-status" role="status"></p>
+      <div id="entries"></div>
+    </section>
     <section id="viewer-access" class="card viewer-access" aria-labelledby="viewer-title" hidden>
       <h2 id="viewer-title">Staff access</h2>
-      <p class="muted">Choose a role and share the private link with its recipient. Creating a new link replaces any earlier link for that email.</p>
+      <p class="muted">Share the private link with the results viewer. Viewers can remove submissions. Creating a new link replaces any earlier link for that email.</p>
       <form id="viewer-form">
         <label>Email address<input id="viewer-email" type="email" autocomplete="off" required maxlength="254"></label>
-        <label>Role<select id="staff-role">
-          <option value="viewer">Results viewer</option>
-          <option value="counter">Vote counter</option>
-        </select></label>
         <button type="submit" id="add-viewer">Create link</button>
       </form>
       <button type="button" id="copy-results">Copy link</button>

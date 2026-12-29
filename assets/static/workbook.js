@@ -33,6 +33,54 @@ function render() {
   }
 }
 
+const historyPanel = document.querySelector('#history');
+const entries = document.querySelector('#entries');
+const historyStatus = document.querySelector('#history-status');
+const time = value => new Date(value).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
+
+function renderHistory(history, parties) {
+  historyPanel.hidden = false;
+  entries.replaceChildren();
+  if (!history.length) entries.textContent = 'No submissions yet.';
+  for (const entry of history) {
+    const item = document.createElement('article');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Ward ' + entry.ward + ' · Unit ' + entry.unit + (entry.removed_at ? ' · Removed' : '');
+    const details = document.createElement('p');
+    details.textContent = [entry.first_name, entry.surname, entry.phone].filter(Boolean).join(' · ') +
+      ' · ' + time(entry.updated_at);
+    const scores = document.createElement('p');
+    scores.textContent = parties.map((party, i) => party + ' ' + number.format(entry.scores[i])).join(' · ');
+    item.append(heading, details, scores);
+    if (entry.removed_at) {
+      const removal = document.createElement('p');
+      removal.textContent = 'Removed by ' + entry.removed_by + ' · ' + time(entry.removed_at);
+      item.append(removal);
+    } else {
+      const button = document.createElement('button');
+      button.textContent = 'Remove entry';
+      button.addEventListener('click', async () => {
+        if (!confirm('Remove the scores for ward ' + entry.ward + ', unit ' + entry.unit + ' and reopen this unit?')) return;
+        button.disabled = true;
+        try {
+          const response = await fetch('/api/submissions', {
+            method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: entry.id }),
+          });
+          const result = await response.json();
+          historyStatus.textContent = response.ok ? 'Entry removed. The unit is open for a new submission.' : result.error;
+          await refresh();
+        } catch {
+          historyStatus.textContent = 'Check the submission history before trying again.';
+        } finally {
+          button.disabled = false;
+        }
+      });
+      item.append(button);
+    }
+    entries.append(item);
+  }
+}
+
 async function refresh() {
   const version = ++requestVersion;
   try {
@@ -41,6 +89,8 @@ async function refresh() {
     const response = await fetch(url, { cache: 'no-store' });
     if (version !== requestVersion) return;
     if (response.status === 401 || response.status === 403) {
+      historyPanel.hidden = true;
+      entries.replaceChildren();
       workbook = undefined;
       fileVersion = undefined;
       tabs.replaceChildren();
@@ -63,6 +113,7 @@ async function refresh() {
           return button;
         }));
       }
+      renderHistory(data.history, data.parties);
       workbook = data.sheets;
       render();
       fileVersion = data.version;

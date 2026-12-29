@@ -41,7 +41,7 @@ function getClaim(request, secret) {
   if (!secret) return null;
   const raw = request.headers.get('Cookie')?.split(';').map(part => part.trim())
     .find(part => part.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-  if (!raw || raw.length > 700) return null;
+  if (!raw || raw.length > 1600) return null;
   const parts = raw.split('.');
   if (parts.length !== 2 || !equal(parts[1], signature(parts[0], secret))) return null;
   try {
@@ -55,7 +55,8 @@ function getClaim(request, secret) {
 export async function getIdentity(request, env) {
   const claim = getClaim(request, env.RESULTS_SESSION_SECRET);
   if (claim?.role === 'owner') return { role: 'owner' };
-  if (['viewer', 'counter'].includes(claim?.role) && claim.role === await supabaseStore(env).staffAccess(claim.email, claim.linkHash)) {
+  if (claim?.role === 'counter' && claim.phone) return claim;
+  if (claim?.role === 'viewer' && claim.role === await supabaseStore(env).staffAccess(claim.email, claim.linkHash)) {
     return claim;
   }
   return null;
@@ -91,15 +92,27 @@ export async function handleAccess(url, request, env, identity) {
     return json({ destination: '/owner' }, 200, { 'Set-Cookie': sessionCookie({ role: 'owner' }, env) });
   }
 
+  if (url.pathname === '/api/counter-access') {
+    const first = typeof input?.first === 'string' ? input.first.trim() : '';
+    const surname = typeof input?.surname === 'string' ? input.surname.trim() : '';
+    const raw = typeof input?.phone === 'string' ? input.phone.replace(/[\s()-]/g, '') : '';
+    const mobile = raw.match(/^(?:0|\+?234)([789]\d{9})$/);
+    if (![first, surname].every(name => name.length <= 70 && /\p{L}/u.test(name) && !/[\p{C}]/u.test(name)) || !mobile) {
+      return json({ error: 'Enter your first name, surname and a Nigerian mobile number.' }, 400);
+    }
+    const claim = { role: 'counter', first, surname, phone: '+234' + mobile[1] };
+    return json({ destination: '/' }, 200, { 'Set-Cookie': sessionCookie(claim, env) });
+  }
+
   const email = normalizeEmail(input?.email);
   if (!email) return json({ error: 'Enter a valid email address.' }, 400);
   if (url.pathname === '/api/viewer-links') {
     if (identity?.role !== 'owner') return json({ error: 'Owner access required.' }, 403);
     const role = input.role ?? 'viewer';
-    if (!['viewer', 'counter'].includes(role)) return json({ error: 'Select an access role.' }, 400);
+    if (role !== 'viewer') return json({ error: 'Select an access role.' }, 400);
     const token = randomBytes(32).toString('base64url');
     await store.issueLink(email, hash(token), role);
-    const link = new URL(role === 'counter' ? '/' : '/results', url.origin);
+    const link = new URL('/results', url.origin);
     link.hash = 'access=' + token;
     return json({ link: link.href, viewers: await store.viewers() }, 201);
   }
@@ -108,10 +121,10 @@ export async function handleAccess(url, request, env, identity) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return json({ error: 'Open the private link the owner sent you.' }, 403);
   const linkHash = hash(token);
   const role = await store.staffAccess(email, linkHash);
-  if (!['viewer', 'counter'].includes(role)) {
+  if (role !== 'viewer') {
     return json({ error: 'That email doesn’t match this link, or the link is no longer active.' }, 403);
   }
-  return json({ destination: role === 'counter' ? '/' : '/results' }, 200, {
+  return json({ destination: '/results' }, 200, {
     'Set-Cookie': sessionCookie({ role, email, linkHash }, env),
   });
 }
